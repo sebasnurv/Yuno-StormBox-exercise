@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm -v)",
+      "Bash(command -v fnm)",
+      "Bash(command -v n)",
+      "Read(//Users/sebastianmejiacastro/**)",
+      "Read(//usr/local/bin/**)",
+      "Bash(brew list *)",
+      "Bash(command -v brew)",
+      "Bash(brew --version)",
+      "Bash(brew install *)"
+    ]
+  }
+}
