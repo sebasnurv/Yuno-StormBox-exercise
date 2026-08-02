@@ -1,6 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentType } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  CreditCard,
+  Percent,
+  Receipt,
+  Wallet,
+} from "lucide-react";
 import {
   Card,
   CardContent,
@@ -17,7 +26,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { cn } from "@/lib/utils";
 import type { DashboardData } from "@/lib/dashboard-data";
 import type { MethodStat } from "@/lib/metrics";
 import type { Recommendation } from "@/lib/recommendations";
@@ -31,13 +42,16 @@ import {
 } from "@/lib/format";
 import { ApprovalRateChart, StatusBreakdownChart, TrendChart } from "@/components/charts";
 
-type SortKey = "approvalRate" | "volume" | "count";
+type SortKey = "paymentMethod" | "count" | "volume" | "approvalRate" | "atv";
+type SortDirection = "asc" | "desc";
 
-const SORT_LABELS: Record<SortKey, string> = {
-  approvalRate: "Approval rate",
-  volume: "Volume",
-  count: "Transaction count",
-};
+const COLUMNS: { key: SortKey; label: string; align: "left" | "right" }[] = [
+  { key: "paymentMethod", label: "Method", align: "left" },
+  { key: "count", label: "Transactions", align: "right" },
+  { key: "volume", label: "Volume", align: "right" },
+  { key: "approvalRate", label: "Approval rate", align: "right" },
+  { key: "atv", label: "ATV", align: "right" },
+];
 
 const REC_STYLE: Record<Recommendation["type"], { label: string; className: string }> = {
   promote: { label: "Promote", className: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/20" },
@@ -48,19 +62,34 @@ const REC_STYLE: Record<Recommendation["type"], { label: string; className: stri
 export function Dashboard({ data }: { data: DashboardData }) {
   const [market, setMarket] = useState<string>("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("approvalRate");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [trendMethods, setTrendMethods] = useState<string[]>(() =>
     topMethodsByVolume(data.methodStats.filter((s) => s.market === "ALL"), 4),
   );
+
+  function handleSort(key: SortKey) {
+    if (key === sortKey) {
+      setSortDirection((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDirection(key === "paymentMethod" ? "asc" : "desc");
+    }
+  }
 
   const visibleStats = useMemo(
     () => data.methodStats.filter((s) => s.market === market),
     [data.methodStats, market],
   );
 
-  const sortedStats = useMemo(
-    () => [...visibleStats].sort((a, b) => b[sortKey] - a[sortKey]),
-    [visibleStats, sortKey],
-  );
+  const sortedStats = useMemo(() => {
+    const dir = sortDirection === "asc" ? 1 : -1;
+    return [...visibleStats].sort((a, b) => {
+      if (sortKey === "paymentMethod") {
+        return a.paymentMethod.localeCompare(b.paymentMethod) * dir;
+      }
+      return (a[sortKey] - b[sortKey]) * dir;
+    });
+  }, [visibleStats, sortKey, sortDirection]);
 
   const totals = useMemo(() => summarize(visibleStats), [visibleStats]);
 
@@ -89,38 +118,44 @@ export function Dashboard({ data }: { data: DashboardData }) {
         </p>
       </header>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <NativeSelect
-          className="w-48"
-          value={market}
-          onChange={(e) => setMarket(e.target.value)}
-        >
-          <option value="ALL">All markets</option>
-          {data.markets.map((m) => (
-            <option key={m} value={m}>
-              {MARKET_NAMES[m] ?? m} ({m})
-            </option>
-          ))}
-        </NativeSelect>
-
-        <NativeSelect
-          className="w-56"
-          value={sortKey}
-          onChange={(e) => setSortKey(e.target.value as SortKey)}
-        >
-          {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
-            <option key={key} value={key}>
-              Sort by {SORT_LABELS[key]}
-            </option>
-          ))}
-        </NativeSelect>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="country-filter" className="text-xs text-muted-foreground">
+            Country
+          </Label>
+          <NativeSelect
+            id="country-filter"
+            className="w-52"
+            value={market}
+            onChange={(e) => setMarket(e.target.value)}
+          >
+            <option value="ALL">All countries</option>
+            {data.markets.map((m) => (
+              <option key={m} value={m}>
+                {MARKET_NAMES[m] ?? m} ({m})
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <SummaryCard label="Transactions" value={totals.count.toLocaleString()} />
-        <SummaryCard label="Volume" value={formatUsd(totals.volume)} />
-        <SummaryCard label="Approval rate" value={formatPercent(totals.approvalRate)} />
-        <SummaryCard label="Avg transaction value" value={formatUsdPrecise(totals.atv)} />
+        <SummaryCard
+          label="Transactions"
+          value={totals.count.toLocaleString()}
+          icon={Receipt}
+        />
+        <SummaryCard label="Volume" value={formatUsd(totals.volume)} icon={Wallet} />
+        <SummaryCard
+          label="Approval rate"
+          value={formatPercent(totals.approvalRate)}
+          icon={Percent}
+        />
+        <SummaryCard
+          label="Avg transaction value"
+          value={formatUsdPrecise(totals.atv)}
+          icon={CreditCard}
+        />
       </div>
 
       {visibleRecommendations.length > 0 && (
@@ -213,11 +248,15 @@ export function Dashboard({ data }: { data: DashboardData }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Method</TableHead>
-                <TableHead className="text-right">Transactions</TableHead>
-                <TableHead className="text-right">Volume</TableHead>
-                <TableHead className="text-right">Approval rate</TableHead>
-                <TableHead className="text-right">ATV</TableHead>
+                {COLUMNS.map((col) => (
+                  <SortableHead
+                    key={col.key}
+                    column={col}
+                    sortKey={sortKey}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                  />
+                ))}
                 <TableHead className="text-right">Approved / Declined / Pending / Expired / Cancelled</TableHead>
               </TableRow>
             </TableHeader>
@@ -253,11 +292,51 @@ function MethodRow({ stat }: { stat: MethodStat }) {
   );
 }
 
-function SummaryCard({ label, value }: { label: string; value: string }) {
+function SortableHead({
+  column,
+  sortKey,
+  sortDirection,
+  onSort,
+}: {
+  column: { key: SortKey; label: string; align: "left" | "right" };
+  sortKey: SortKey;
+  sortDirection: SortDirection;
+  onSort: (key: SortKey) => void;
+}) {
+  const active = column.key === sortKey;
+  const Icon = !active ? ArrowUpDown : sortDirection === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <TableHead className={column.align === "right" ? "text-right" : undefined}>
+      <button
+        type="button"
+        onClick={() => onSort(column.key)}
+        className={cn(
+          "inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+          active && "text-foreground",
+          column.align === "right" && "flex-row-reverse",
+        )}
+      >
+        {column.label}
+        <Icon className={cn("size-3.5", active ? "opacity-100" : "opacity-40")} />
+      </button>
+    </TableHead>
+  );
+}
+
+function SummaryCard({
+  label,
+  value,
+  icon: Icon,
+}: {
+  label: string;
+  value: string;
+  icon: ComponentType<{ className?: string }>;
+}) {
   return (
     <Card>
-      <CardHeader className="pb-2">
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardDescription>{label}</CardDescription>
+        <Icon className="size-4 text-muted-foreground" />
       </CardHeader>
       <CardContent>
         <p className="text-2xl font-semibold tracking-tight">{value}</p>
