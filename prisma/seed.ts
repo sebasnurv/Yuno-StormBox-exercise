@@ -1,3 +1,4 @@
+import { faker } from "@faker-js/faker";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
@@ -6,6 +7,7 @@ const DAYS = 90;
 const TOTAL_TARGET = 5800;
 
 type FailureProfile = "ewallet" | "bank" | "card" | "otc" | "qr";
+type Status = "declined" | "pending" | "expired" | "cancelled";
 
 interface MethodConfig {
   method: string;
@@ -20,10 +22,7 @@ interface MethodConfig {
 // decline reasons, per payment method category. Bank/OTC lean heavily
 // pending/expired (customer has a time window to complete); cards and
 // e-wallets lean declined (fraud checks, insufficient funds).
-const FAILURE_SPLITS: Record<
-  FailureProfile,
-  { declined: number; pending: number; expired: number; cancelled: number }
-> = {
+const FAILURE_SPLITS: Record<FailureProfile, Record<Status, number>> = {
   ewallet: { declined: 0.75, pending: 0.1, expired: 0.08, cancelled: 0.07 },
   bank: { declined: 0.25, pending: 0.4, expired: 0.28, cancelled: 0.07 },
   card: { declined: 0.82, pending: 0.03, expired: 0.03, cancelled: 0.12 },
@@ -31,6 +30,10 @@ const FAILURE_SPLITS: Record<
   qr: { declined: 0.7, pending: 0.15, expired: 0.1, cancelled: 0.05 },
 };
 
+// Realistic payment methods per market: e-wallets, bank transfer, cards,
+// cash/OTC, and QR, each with its own baseline approval rate. OVO (ID) is
+// scripted to decline over the window to exercise the trend/investigate
+// features; every other method holds a flat baseline (with noise).
 const CONFIGS: MethodConfig[] = [
   // Philippines
   { method: "GCash", market: "PH", weight: 32, approvalStart: 0.91, approvalEnd: 0.91, failureProfile: "ewallet" },
@@ -72,23 +75,23 @@ const CONFIGS: MethodConfig[] = [
 
 const MARKETS = ["ID", "TH", "PH", "VN", "MY"];
 
-function weightedPick<T extends { weight: number }>(items: T[]): T {
-  const total = items.reduce((sum, i) => sum + i.weight, 0);
-  let r = Math.random() * total;
-  for (const item of items) {
-    r -= item.weight;
-    if (r <= 0) return item;
-  }
-  return items[items.length - 1];
+function weightedPick<T>(items: T[], weight: (item: T) => number): T {
+  return faker.helpers.weightedArrayElement(
+    items.map((value) => ({ value, weight: weight(value) })),
+  );
 }
 
+// Most purchases are small in-game top-ups ($5-12); a long tail runs up to
+// $50 for bigger bundles/battle passes, with a few cheap $2-5 items too.
 function randomAmount(): number {
-  const r = Math.random();
-  let amount: number;
-  if (r < 0.7) amount = 5 + Math.random() * 7; // $5-12, most common
-  else if (r < 0.9) amount = 2 + Math.random() * 3; // $2-5
-  else amount = 12 + Math.random() * 38; // $12-50
-  return Math.round(amount * 100) / 100;
+  const tier = faker.helpers.weightedArrayElement([
+    { value: "common", weight: 0.7 },
+    { value: "small", weight: 0.2 },
+    { value: "large", weight: 0.1 },
+  ]);
+  if (tier === "common") return faker.number.float({ min: 5, max: 12, fractionDigits: 2 });
+  if (tier === "small") return faker.number.float({ min: 2, max: 5, fractionDigits: 2 });
+  return faker.number.float({ min: 12, max: 50, fractionDigits: 2 });
 }
 
 // Fri/Sat/Sun get more transaction volume.
@@ -101,13 +104,18 @@ function dayOfWeekMultiplier(date: Date): number {
 }
 
 function pickStatus(approvalRate: number, profile: FailureProfile): string {
-  if (Math.random() < approvalRate) return "approved";
+  if (faker.datatype.boolean({ probability: approvalRate })) return "approved";
   const split = FAILURE_SPLITS[profile];
-  const r = Math.random();
-  if (r < split.declined) return "declined";
-  if (r < split.declined + split.pending) return "pending";
-  if (r < split.declined + split.pending + split.expired) return "expired";
-  return "cancelled";
+  return faker.helpers.weightedArrayElement(
+    (Object.keys(split) as Status[]).map((status) => ({ value: status, weight: split[status] })),
+  );
+}
+
+function randomTimeOnDay(day: Date): Date {
+  return faker.date.between({
+    from: new Date(day.setHours(0, 0, 0, 0)),
+    to: new Date(day.setHours(23, 59, 59, 999)),
+  });
 }
 
 async function main() {
@@ -136,26 +144,19 @@ async function main() {
   for (let d = 0; d < DAYS; d++) {
     const dayCount = Math.round((TOTAL_TARGET * dayWeights[d]) / dayWeightSum);
     const progress = d / (DAYS - 1); // 0 at day0, 1 at last day (for trend interpolation)
+    const day = new Date(startDay);
+    day.setDate(day.getDate() + d);
 
     for (let i = 0; i < dayCount; i++) {
-      const market = MARKETS[Math.floor(Math.random() * MARKETS.length)];
+      const market = faker.helpers.arrayElement(MARKETS);
       const configsForMarket = CONFIGS.filter((c) => c.market === market);
-      const config = weightedPick(configsForMarket);
+      const config = weightedPick(configsForMarket, (c) => c.weight);
 
       const approvalRate =
         config.approvalStart + (config.approvalEnd - config.approvalStart) * progress;
 
-      const date = new Date(startDay);
-      date.setDate(date.getDate() + d);
-      date.setHours(
-        Math.floor(Math.random() * 24),
-        Math.floor(Math.random() * 60),
-        Math.floor(Math.random() * 60),
-        0,
-      );
-
       rows.push({
-        timestamp: date,
+        timestamp: randomTimeOnDay(day),
         market,
         paymentMethod: config.method,
         amountUsd: randomAmount(),
