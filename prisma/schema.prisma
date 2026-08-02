@@ -1,0 +1,21 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Transaction {
+  id            Int      @id @default(autoincrement())
+  timestamp     DateTime
+  market        String
+  paymentMethod String
+  amountUsd     Float
+  status        String
+
+  @@index([paymentMethod])
+  @@index([market])
+  @@index([timestamp])
+}
