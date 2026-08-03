@@ -49,8 +49,12 @@ export function buildRecommendations(
   for (const t of trend) {
     if (t.market === "ALL") continue;
     const key = `${t.market}::${t.paymentMethod}`;
-    if (!byKey.has(key)) byKey.set(key, []);
-    byKey.get(key)!.push(t);
+    let points = byKey.get(key);
+    if (!points) {
+      points = [];
+      byKey.set(key, points);
+    }
+    points.push(t);
   }
 
   const weighted = (points: TrendPoint[]) => {

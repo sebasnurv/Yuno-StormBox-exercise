@@ -79,10 +79,13 @@ export function TrendChart({
 }) {
   const weeks = Array.from(new Set(trend.map((t) => t.weekStart))).sort();
   const data = weeks.map((weekStart) => {
-    const row: Record<string, string | number> = { weekStart: weekStart.slice(5) };
+    // `null` (not NaN) marks a gap — Recharts' `connectNulls` only skips
+    // over null/undefined values, so a method with no data in a given week
+    // must use null or the line renders incorrectly.
+    const row: Record<string, string | number | null> = { weekStart: weekStart.slice(5) };
     for (const method of methods) {
       const point = trend.find((t) => t.weekStart === weekStart && t.paymentMethod === method);
-      row[method] = point ? Number(point.approvalRate.toFixed(1)) : NaN;
+      row[method] = point ? Number(point.approvalRate.toFixed(1)) : null;
     }
     return row;
   });

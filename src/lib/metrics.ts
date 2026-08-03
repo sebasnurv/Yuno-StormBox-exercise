@@ -24,7 +24,7 @@ export interface TrendPoint {
   approvalRate: number; // 0-100
 }
 
-export type Tx = {
+export type RawTransaction = {
   timestamp: Date;
   market: string;
   paymentMethod: string;
@@ -36,21 +36,21 @@ function emptyCounts(): StatusCounts {
   return { approved: 0, declined: 0, pending: 0, expired: 0, cancelled: 0 };
 }
 
-export function aggregateMethodStats(txs: Tx[]): MethodStat[] {
+export function aggregateMethodStats(txs: RawTransaction[]): MethodStat[] {
   const groups = new Map<
     string,
     { market: string; paymentMethod: string; volume: number; counts: StatusCounts }
   >();
 
-  function addTo(market: string, method: string, tx: Tx) {
+  function addTo(market: string, method: string, tx: RawTransaction) {
     const key = `${market}::${method}`;
-    let g = groups.get(key);
-    if (!g) {
-      g = { market, paymentMethod: method, volume: 0, counts: emptyCounts() };
-      groups.set(key, g);
+    let group = groups.get(key);
+    if (!group) {
+      group = { market, paymentMethod: method, volume: 0, counts: emptyCounts() };
+      groups.set(key, group);
     }
-    g.volume += tx.amountUsd;
-    g.counts[tx.status as keyof StatusCounts] += 1;
+    group.volume += tx.amountUsd;
+    group.counts[tx.status as keyof StatusCounts] += 1;
   }
 
   for (const tx of txs) {
@@ -58,16 +58,16 @@ export function aggregateMethodStats(txs: Tx[]): MethodStat[] {
     addTo("ALL", tx.paymentMethod, tx);
   }
 
-  return Array.from(groups.values()).map((g) => {
-    const count = Object.values(g.counts).reduce((a, b) => a + b, 0);
+  return Array.from(groups.values()).map((group) => {
+    const count = Object.values(group.counts).reduce((a, b) => a + b, 0);
     return {
-      market: g.market,
-      paymentMethod: g.paymentMethod,
+      market: group.market,
+      paymentMethod: group.paymentMethod,
       count,
-      volume: g.volume,
-      approvalRate: count ? (g.counts.approved / count) * 100 : 0,
-      atv: count ? g.volume / count : 0,
-      ...g.counts,
+      volume: group.volume,
+      approvalRate: count ? (group.counts.approved / count) * 100 : 0,
+      atv: count ? group.volume / count : 0,
+      ...group.counts,
     };
   });
 }
@@ -80,7 +80,7 @@ function weekStartISO(date: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function aggregateWeeklyTrend(txs: Tx[]): TrendPoint[] {
+export function aggregateWeeklyTrend(txs: RawTransaction[]): TrendPoint[] {
   const groups = new Map<
     string,
     { weekStart: string; market: string; paymentMethod: string; count: number; approved: number }
@@ -88,13 +88,13 @@ export function aggregateWeeklyTrend(txs: Tx[]): TrendPoint[] {
 
   function addTo(weekStart: string, market: string, method: string, approved: boolean) {
     const key = `${weekStart}::${market}::${method}`;
-    let g = groups.get(key);
-    if (!g) {
-      g = { weekStart, market, paymentMethod: method, count: 0, approved: 0 };
-      groups.set(key, g);
+    let group = groups.get(key);
+    if (!group) {
+      group = { weekStart, market, paymentMethod: method, count: 0, approved: 0 };
+      groups.set(key, group);
     }
-    g.count += 1;
-    if (approved) g.approved += 1;
+    group.count += 1;
+    if (approved) group.approved += 1;
   }
 
   for (const tx of txs) {
@@ -105,6 +105,6 @@ export function aggregateWeeklyTrend(txs: Tx[]): TrendPoint[] {
   }
 
   return Array.from(groups.values())
-    .map((g) => ({ ...g, approvalRate: g.count ? (g.approved / g.count) * 100 : 0 }))
+    .map((group) => ({ ...group, approvalRate: group.count ? (group.approved / group.count) * 100 : 0 }))
     .sort((a, b) => a.weekStart.localeCompare(b.weekStart));
 }

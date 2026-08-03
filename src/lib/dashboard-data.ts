@@ -11,8 +11,11 @@ export async function getDashboardData() {
   const weeklyTrend = aggregateWeeklyTrend(txs);
   const recommendations = buildRecommendations(methodStats, weeklyTrend);
 
-  const markets = Array.from(new Set(txs.map((t) => t.market))).sort();
-  const methods = Array.from(new Set(txs.map((t) => t.paymentMethod))).sort();
+  // Derive from the already-grouped stats instead of re-scanning every raw
+  // transaction again — "ALL" is a synthetic combined-market row, not a market.
+  const perMarketStats = methodStats.filter((s) => s.market !== "ALL");
+  const markets = Array.from(new Set(perMarketStats.map((s) => s.market))).sort();
+  const methods = Array.from(new Set(perMarketStats.map((s) => s.paymentMethod))).sort();
 
   return { methodStats, weeklyTrend, recommendations, markets, methods };
 }

@@ -1,5 +1,5 @@
 import { faker } from "@faker-js/faker";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
@@ -103,7 +103,7 @@ function dayOfWeekMultiplier(date: Date): number {
   return 1.0;
 }
 
-function pickStatus(approvalRate: number, profile: FailureProfile): string {
+function pickStatus(approvalRate: number, profile: FailureProfile): "approved" | Status {
   if (faker.datatype.boolean({ probability: approvalRate })) return "approved";
   const split = FAILURE_SPLITS[profile];
   return faker.helpers.weightedArrayElement(
@@ -111,11 +111,16 @@ function pickStatus(approvalRate: number, profile: FailureProfile): string {
   );
 }
 
+// Builds fresh start/end-of-day boundaries without mutating `day` — the
+// previous version called `day.setHours(...)` to compute each boundary,
+// which mutates the caller's Date as a side effect of reading a timestamp.
+// That happened to be harmless here (only the day's date is reused across
+// calls, not its time), but it's a footgun: any future change that relies
+// on `day` still pointing at midnight after this call would silently break.
 function randomTimeOnDay(day: Date): Date {
-  return faker.date.between({
-    from: new Date(day.setHours(0, 0, 0, 0)),
-    to: new Date(day.setHours(23, 59, 59, 999)),
-  });
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, 0, 0, 0);
+  const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59, 999);
+  return faker.date.between({ from: start, to: end });
 }
 
 async function main() {
@@ -133,13 +138,7 @@ async function main() {
   }
   const dayWeightSum = dayWeights.reduce((a, b) => a + b, 0);
 
-  const rows: {
-    timestamp: Date;
-    market: string;
-    paymentMethod: string;
-    amountUsd: number;
-    status: string;
-  }[] = [];
+  const rows: Prisma.TransactionCreateManyInput[] = [];
 
   for (let d = 0; d < DAYS; d++) {
     const dayCount = Math.round((TOTAL_TARGET * dayWeights[d]) / dayWeightSum);

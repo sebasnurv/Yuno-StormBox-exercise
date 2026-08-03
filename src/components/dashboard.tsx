@@ -33,6 +33,7 @@ import type { DashboardData } from "@/lib/dashboard-data";
 import type { MethodStat } from "@/lib/metrics";
 import type { Recommendation } from "@/lib/recommendations";
 import {
+  BADGE_TONE_CLASS,
   MARKET_NAMES,
   TIER_BADGE_CLASS,
   approvalTier,
@@ -45,7 +46,13 @@ import { ApprovalRateChart, StatusBreakdownChart, TrendChart } from "@/component
 type SortKey = "paymentMethod" | "count" | "volume" | "approvalRate" | "atv";
 type SortDirection = "asc" | "desc";
 
-const COLUMNS: { key: SortKey; label: string; align: "left" | "right" }[] = [
+interface ColumnDef {
+  key: SortKey;
+  label: string;
+  align: "left" | "right";
+}
+
+const COLUMNS: ColumnDef[] = [
   { key: "paymentMethod", label: "Method", align: "left" },
   { key: "count", label: "Transactions", align: "right" },
   { key: "volume", label: "Volume", align: "right" },
@@ -54,9 +61,9 @@ const COLUMNS: { key: SortKey; label: string; align: "left" | "right" }[] = [
 ];
 
 const REC_STYLE: Record<Recommendation["type"], { label: string; className: string }> = {
-  promote: { label: "Promote", className: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/20" },
-  demote: { label: "Demote", className: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/20" },
-  investigate: { label: "Investigate", className: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/20" },
+  promote: { label: "Promote", className: BADGE_TONE_CLASS.green },
+  demote: { label: "Demote", className: BADGE_TONE_CLASS.red },
+  investigate: { label: "Investigate", className: BADGE_TONE_CLASS.amber },
 };
 
 export function Dashboard({ data }: { data: DashboardData }) {
@@ -213,16 +220,18 @@ export function Dashboard({ data }: { data: DashboardData }) {
               return (
                 <button
                   key={method}
+                  type="button"
                   onClick={() =>
                     setTrendMethods((prev) =>
                       prev.includes(method) ? prev.filter((m) => m !== method) : [...prev, method],
                     )
                   }
-                  className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs transition-colors",
                     active
                       ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border text-muted-foreground hover:bg-muted"
-                  }`}
+                      : "border-border text-muted-foreground hover:bg-muted",
+                  )}
                 >
                   {method}
                 </button>
@@ -241,7 +250,7 @@ export function Dashboard({ data }: { data: DashboardData }) {
         <CardHeader>
           <CardTitle>Payment methods</CardTitle>
           <CardDescription>
-            {market === "ALL" ? "All markets combined" : `${MARKET_NAMES[market] ?? market} (${market})`}
+            {market === "ALL" ? "All countries combined" : `${MARKET_NAMES[market] ?? market} (${market})`}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -298,7 +307,7 @@ function SortableHead({
   sortDirection,
   onSort,
 }: {
-  column: { key: SortKey; label: string; align: "left" | "right" };
+  column: ColumnDef;
   sortKey: SortKey;
   sortDirection: SortDirection;
   onSort: (key: SortKey) => void;
