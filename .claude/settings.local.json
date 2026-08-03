@@ -11,7 +11,8 @@
       "Bash(brew --version)",
       "Bash(brew install *)",
       "Bash(git add *)",
-      "Bash(git commit -q -m ' *)"
+      "Bash(git commit -q -m ' *)",
+      "Bash(git init *)"
     ]
   }
 }
